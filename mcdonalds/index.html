@@ -200,6 +200,17 @@ function counts(c,editable){
   if(!editable&&!COUNTS.some(([k])=>c[k]))return "";
   return `<div class="counts">${COUNTS.map(([k,l])=>`<div><span>${l}</span>${editable&&!auto(k)?`<input type="number" min="0" inputmode="numeric" data-count="${k}" value="${esc(c[k]??"")}" aria-label="${l}">`:`<b>${esc(c[k]||0)}${tgt&&k!=="scouted"?`<small style="font-size:16px">/${tgt}</small>`:""}</b>`}</div>`).join("")}</div>`;
 }
+const RST={wait:"Esperando respuesta",done:"Respondido"};
+const daysAgo=d=>{if(!d)return 0;const[y,m,dd]=d.split("-").map(Number);return Math.floor((Date.now()-new Date(y,m-1,dd))/864e5)};
+function approvals(c,internal){
+  const rs=(c.approvalRounds||[]).slice().sort((a,b)=>(b.date||"").localeCompare(a.date||""));
+  const ok=c.profilesApproved,tgt=parseInt(c.profiles)||0;
+  if(!rs.length&&(ok==null||ok===""))return "";
+  const okN=+ok||0,wait=rs.filter(r=>r.status!=="done");
+  const head=`<div class="counts"><div><span>Perfiles aprobados por la marca</span><b>${okN}${tgt?`<small style="font-size:16px">/${tgt}</small>`:""}</b></div>${tgt?`<div><span>Faltan aprobar</span><b>${Math.max(0,tgt-okN)}</b></div>`:""}<div><span>Envíos esperando respuesta</span><b>${wait.length}</b></div></div>`;
+  const rows=rs.map(r=>{const w=r.status!=="done",d=daysAgo(r.date);return `<li><time>${r.date?fmtD(r.date):"Sin fecha"}</time><div>Enviamos ${r.sent?`<b>${esc(r.sent)}</b> perfiles nuevos`:"perfiles nuevos"} para aprobar.${!w&&r.ok!==""&&r.ok!=null?` La marca aprobó <b>${esc(r.ok)}</b>.`:""}${w&&internal&&d>0?`<div class="muted">Sin respuesta hace ${d} día${d===1?"":"s"}</div>`:""}</div><div><span class="pill ${w?"s3":"s5"}">${RST[w?"wait":"done"]}</span></div></li>`}).join("");
+  return sec(c,"apr","Aprobación de perfiles",null,head+(rows?`<ul class="feed">${rows}</ul>`:""),true);
+}
 const fmtN=n=>{n=+n||0;return n>=1e6?(n/1e6).toFixed(1).replace(".",",")+" M":n>=1e4?Math.round(n/1e3)+" k":n>=1e3?(n/1e3).toFixed(1).replace(".",",")+" k":String(n)};
 const todayS=()=>{const t=new Date();return t.getFullYear()+"-"+String(t.getMonth()+1).padStart(2,"0")+"-"+String(t.getDate()).padStart(2,"0")};
 const openSec=new Set();const secKey=(c,k)=>c.id+":"+k;
@@ -342,7 +353,7 @@ function renderClient(code){
   <div class="kpis"><div><b>${active}</b>campañas en curso</div><div><b>${ready}/${pieces.length}</b>videos publicados</div><div><b>${last?fmtT(last):"—"}</b>última novedad</div></div></div></section>
   <section class="band"><div class="wrap">${tabs}${cs.length?shown.map(c=>`<article class="card"><div class="row" style="justify-content:space-between;align-items:flex-start"><h2>${esc(c.name)}</h2><div class="row" style="gap:10px"><span class="pill stg ${(c.stage||0)===STAGES.length-1?"done":""}">${esc(STAGES[c.stage||0])}</span><span class="muted">Entrega: ${fmtD(c.due)}</span></div></div>
   ${c.objective?`<p class="resumen">${esc(c.objective)}</p>`:""}${docs(c,false)}
-  ${rail(c,false)}<div class="row" style="gap:12px"><div class="bar" style="flex:1"><i style="width:${pct(c)}%"></i></div><b>${pct(c)}%</b></div>${counts(c,false)}${ficha(c,false)}
+  ${rail(c,false)}<div class="row" style="gap:12px"><div class="bar" style="flex:1"><i style="width:${pct(c)}%"></i></div><b>${pct(c)}%</b></div>${counts(c,false)}${approvals(c,false)}${ficha(c,false)}
   ${sec(c,"cr","Creadores",(c.deliverables||[]).length,delivTable(c,false),true)}${resultsSecs(c,false)}${contentsSec(c,false)}${visitsSec(c,false)}${sec(c,"nov","Novedades",null,feed(c,false),true)}</article>`).join(""):`<div class="empty"><h2>Pronto vas a ver tus campañas acá</h2><p>Cuando el equipo cargue la primera, aparece sola.</p></div>`}<p class="muted">Este portal se actualiza automáticamente${cl.syncedAt?" · última actualización "+fmtT(cl.syncedAt):""}.</p></div></section>`;
 }
 
@@ -365,7 +376,7 @@ function campCard(c){
   <div class="row"><button type="button" class="ghost small" data-act="edit">Datos</button><button type="button" class="small ${open?"ghost":""}" data-act="toggle">${open?"Cerrar":"Cargar avance"}</button></div></div>
   ${c.objective?`<p class="resumen" style="font-size:15px">${esc(c.objective)}</p>`:""}${docs(c,true)}
   ${rail(c,true)}<p class="muted" style="margin:0">Tocá una etapa para mover la campaña.</p>
-  ${open?`<h3 style="margin-top:22px">Números de la campaña</h3>${counts(c,true)}<h3>Ficha</h3>${ficha(c,true)}${sec(c,"cr","Creadores",(c.deliverables||[]).length,delivTable(c,true)+`
+  ${open?`<h3 style="margin-top:22px">Números de la campaña</h3>${counts(c,true)}${approvals(c,true)}<h3>Ficha</h3>${ficha(c,true)}${sec(c,"cr","Creadores",(c.deliverables||[]).length,delivTable(c,true)+`
   <form class="row" data-form="deliv" style="margin-top:12px"><input name="cr" placeholder="Nombre del creador/a" required style="flex:2 1 160px"><input name="h" placeholder="@usuario" style="flex:1 1 120px"><input name="t" placeholder="Pieza (ej. 1 reel + 1 story)" value="${esc(c.commitment)}" style="flex:2 1 180px"><button class="small">Sumar creador</button></form>`,true)}${contentsSec(c,true)}${visitsSec(c,true)}
   <div class="grid2" style="margin-top:26px;align-items:start"><div><h3 style="margin-bottom:6px">Nueva novedad</h3><form data-form="upd" style="display:grid;gap:8px"><textarea name="txt" placeholder="Ej: Ya tenemos las 3 creadoras confirmadas, arrancan a grabar el martes." required></textarea>
   <label style="display:flex;gap:8px;align-items:center;font-weight:500;color:var(--ink)"><input type="checkbox" name="vis" checked style="width:20px;min-height:20px">Visible para el cliente</label><button class="small">Publicar</button></form>
@@ -400,10 +411,15 @@ function campModal(c){
   <div class="grid2"><div><label for="f_ctab">Solapa de contenidos</label><input id="f_ctab" name="contentsTab" value="${esc(c?.contentsTab)}" placeholder="Ej: CONTENIDO NOV"></div><div><label for="f_vtab">Solapa de visitas</label><input id="f_vtab" name="visitsTab" value="${esc(c?.visitsTab)}" placeholder="Ej: VISITAS NOV"></div></div>
   <label style="display:flex;gap:8px;align-items:center;font-weight:500;color:var(--ink)"><input type="checkbox" name="sheetVisible" ${c?.sheetVisible===false?"":"checked"} style="width:20px;min-height:20px">El cliente puede abrir la planilla</label>
   <label style="display:flex;gap:8px;align-items:center;font-weight:500;color:var(--ink)"><input type="checkbox" name="scoutVisible" ${c?.scoutVisible===false?"":"checked"} style="width:20px;min-height:20px">El cliente puede abrir el scout</label>
+  <h3 style="margin-top:10px">Aprobación de perfiles</h3>
+  <div><label for="f_pok">Perfiles aprobados por la marca (total hasta hoy)</label><input id="f_pok" name="profilesApproved" type="number" min="0" inputmode="numeric" value="${esc(c?.profilesApproved)}" placeholder="Ej: 33"></div>
+  <p class="muted" style="margin:0">Cada vez que mandan perfiles a la marca para aprobar, completá la fila “Nuevo envío”. Cuando respondan, cambiá la respuesta y sumá los aprobados al total de arriba.</p>
+  ${[...(c?.approvalRounds||[]),{id:"",date:"",sent:"",ok:"",status:"wait"}].map((r,i)=>`<div class="row" style="align-items:end;border-top:1px solid var(--line);padding-top:10px"><input type="hidden" name="r_id_${i}" value="${esc(r.id)}"><div style="flex:1 1 140px"><label for="r_d${i}">${r.id?"Envío":"Nuevo envío"}: fecha</label><input id="r_d${i}" type="date" name="r_date_${i}" value="${esc(r.date)}"></div><div style="flex:0 1 100px"><label for="r_s${i}">Enviados</label><input id="r_s${i}" name="r_sent_${i}" type="number" min="0" inputmode="numeric" value="${esc(r.sent)}"></div><div style="flex:1 1 170px"><label for="r_st${i}">Respuesta</label><select id="r_st${i}" name="r_status_${i}"><option value="wait" ${r.status!=="done"?"selected":""}>Esperando respuesta</option><option value="done" ${r.status==="done"?"selected":""}>Respondido</option></select></div><div style="flex:0 1 100px"><label for="r_o${i}">Aprobados</label><input id="r_o${i}" name="r_ok_${i}" type="number" min="0" inputmode="numeric" value="${esc(r.ok)}"></div>${r.id?`<label style="display:flex;gap:6px;align-items:center;font-weight:500;color:var(--ink);margin:0 0 10px"><input type="checkbox" name="r_del_${i}" style="width:20px;min-height:20px">Quitar</label>`:""}</div>`).join("")}
   ${c?`<button type="button" class="ghost small" id="arch" style="justify-self:start">Archivar campaña (la oculta del cliente)</button>`:""}`,async f=>{
     const T=k=>String(f[k]||"").trim();
+    const rounds=[];for(let i=0;("r_date_"+i) in f;i++){if(f["r_del_"+i])continue;const date=f["r_date_"+i]||"",sent=T("r_sent_"+i),ok=T("r_ok_"+i);if(!f["r_id_"+i]&&!date&&!sent)continue;rounds.push({id:f["r_id_"+i]||uid(),date,sent,ok,status:f["r_status_"+i]==="done"?"done":"wait"})}
     for(const k of ["guideUrl","scoutUrl","sheetUrl"])if(T(k)&&!safeUrl(T(k))){toast("Los links tienen que empezar con https://");return false}
-    const data={name:T("name"),objective:T("objective"),start:f.start,due:f.due,duration:T("duration"),profiles:T("profiles"),commitment:T("commitment"),ads:T("ads"),shipping:T("shipping"),approval:T("approval"),product:T("product"),budget:T("budget"),guideUrl:T("guideUrl"),scoutUrl:T("scoutUrl"),scoutVisible:!!f.scoutVisible,sheetUrl:T("sheetUrl"),sheetVisible:!!f.sheetVisible,contentsTab:T("contentsTab"),visitsTab:T("visitsTab")};
+    const data={name:T("name"),objective:T("objective"),start:f.start,due:f.due,duration:T("duration"),profiles:T("profiles"),commitment:T("commitment"),ads:T("ads"),shipping:T("shipping"),approval:T("approval"),product:T("product"),budget:T("budget"),guideUrl:T("guideUrl"),scoutUrl:T("scoutUrl"),scoutVisible:!!f.scoutVisible,sheetUrl:T("sheetUrl"),sheetVisible:!!f.sheetVisible,contentsTab:T("contentsTab"),visitsTab:T("visitsTab"),profilesApproved:T("profilesApproved"),approvalRounds:rounds};
     if(c)return save("campaigns/"+c.id,data,true);
     const id=uid();const ok=await save("campaigns/"+id,{...data,clientId:selClient,stage:0,deliverables:[],updates:[],createdAt:Date.now()});if(ok)openCamp=id;return ok});
   if(c)$("#arch").onclick=()=>{save("campaigns/"+c.id,{archived:true},true);closeModal();toast("Campaña archivada")};
