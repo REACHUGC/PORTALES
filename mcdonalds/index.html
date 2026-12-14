@@ -129,6 +129,7 @@ details.sec{margin-top:26px;border-top:1px solid var(--line);padding-top:14px}de
 @media print{header,nav,.rhead .row,.cfil,[data-rmore],.topbar{display:none!important}details.sec>*{display:block}body{background:#fff}}
 @media (max-width:560px){.segs{display:flex;width:100%;flex-wrap:nowrap}.segs button{flex:1 1 auto;padding:0 6px;font-size:13px}}
 [hidden]{display:none!important}
+.ctabs{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 22px}.ctabs button{font:inherit;font-weight:700;padding:10px 18px;border-radius:999px;border:2px solid #4D3126;background:#fff;color:#4D3126;cursor:pointer}.ctabs button[aria-pressed="true"]{background:#4D3126;color:#F1F117}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -161,7 +162,7 @@ const DSTAT=["Confirmado","Producto y brief enviados","Grabando","Editando","En 
 const dst=d=>d.v===2?(d.status||0):[0,2,4,5,6][d.status||0]??0;
 const COLORS=["#4D3126","#EAC4EB","#F1F117","#002EEF","#a0785f","#c48fc6","#434343"];
 const PORTAL_URL="";const MOTHER_URL="";
-let db=null,canWrite=false,clients=[],camps=[],selClient=null,openCamp=null,loaded={c:false,k:false};
+let db=null,canWrite=false,clients=[],camps=[],selClient=null,openCamp=null,cliCamp=null,loaded={c:false,k:false};
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -330,18 +331,22 @@ function renderClient(code){
   const cl=clients.find(x=>x.code===code);
   if(!cl){$("#app").innerHTML=`<div class="band wrap"><div class="empty"><h2>No encontramos este portal</h2><p>Revisá el link que te pasó la agencia.</p></div></div>`;return}
   document.title=cl.name+" · Campañas";$("#brand").textContent=cl.name;
-  const cs=camps.filter(c=>c.clientId===cl.id&&!c.archived).sort((a,b)=>(a.due||"9").localeCompare(b.due||"9"));
+  const cs=camps.filter(c=>c.clientId===cl.id&&!c.archived).sort((a,b)=>(b.start||"").localeCompare(a.start||"")||(b.createdAt||0)-(a.createdAt||0));
   const active=cs.filter(c=>(c.stage||0)<STAGES.length-1).length;
   const pieces=cs.flatMap(c=>c.deliverables||[]);const ready=pieces.filter(d=>dst(d)===6).length;
   const last=Math.max(0,...cs.flatMap(c=>(c.updates||[]).filter(u=>u.visible).map(u=>u.at)));
+  if(!cs.find(c=>c.id===cliCamp))cliCamp=cs[0]?.id||null;
+  const tabs=cs.length>1?`<nav class="ctabs" aria-label="Campañas">${cs.map(c=>`<button type="button" data-ccamp="${esc(c.id)}" aria-pressed="${c.id===cliCamp}">${esc(c.name)}</button>`).join("")}</nav>`:"";
+  const shown=cs.filter(c=>c.id===cliCamp);
   $("#app").innerHTML=`<section class="band hero"><div class="wrap"><p class="muted">Seguimiento de tus campañas</p><h1>Hola, ${esc(cl.name)}</h1>
   <div class="kpis"><div><b>${active}</b>campañas en curso</div><div><b>${ready}/${pieces.length}</b>videos publicados</div><div><b>${last?fmtT(last):"—"}</b>última novedad</div></div></div></section>
-  <section class="band"><div class="wrap">${cs.length?cs.map(c=>`<article class="card"><div class="row" style="justify-content:space-between;align-items:flex-start"><h2>${esc(c.name)}</h2><div class="row" style="gap:10px"><span class="pill stg ${(c.stage||0)===STAGES.length-1?"done":""}">${esc(STAGES[c.stage||0])}</span><span class="muted">Entrega: ${fmtD(c.due)}</span></div></div>
+  <section class="band"><div class="wrap">${tabs}${cs.length?shown.map(c=>`<article class="card"><div class="row" style="justify-content:space-between;align-items:flex-start"><h2>${esc(c.name)}</h2><div class="row" style="gap:10px"><span class="pill stg ${(c.stage||0)===STAGES.length-1?"done":""}">${esc(STAGES[c.stage||0])}</span><span class="muted">Entrega: ${fmtD(c.due)}</span></div></div>
   ${c.objective?`<p class="resumen">${esc(c.objective)}</p>`:""}${docs(c,false)}
   ${rail(c,false)}<div class="row" style="gap:12px"><div class="bar" style="flex:1"><i style="width:${pct(c)}%"></i></div><b>${pct(c)}%</b></div>${counts(c,false)}${ficha(c,false)}
   ${sec(c,"cr","Creadores",(c.deliverables||[]).length,delivTable(c,false),true)}${resultsSecs(c,false)}${contentsSec(c,false)}${visitsSec(c,false)}${sec(c,"nov","Novedades",null,feed(c,false),true)}</article>`).join(""):`<div class="empty"><h2>Pronto vas a ver tus campañas acá</h2><p>Cuando el equipo cargue la primera, aparece sola.</p></div>`}<p class="muted">Este portal se actualiza automáticamente${cl.syncedAt?" · última actualización "+fmtT(cl.syncedAt):""}.</p></div></section>`;
 }
 
+document.addEventListener("click",e=>{const b=e.target.closest("[data-ccamp]");if(!b)return;cliCamp=b.dataset.ccamp;render();const n=document.querySelector(".ctabs");if(n)n.scrollIntoView({behavior:"smooth",block:"start"})});
 /* ---------- panel del equipo ---------- */
 function renderTeam(){
   document.title="Portal de campañas · Equipo";$("#brand").textContent="Portal de campañas";
